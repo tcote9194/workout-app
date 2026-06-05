@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #0b0f14;
+  --surface: #141b24;
+  --surface-2: #1c2630;
+  --border: #263240;
+  --text: #e8eef5;
+  --muted: #8aa0b4;
+  --accent: #4ade80;
+  --accent-dim: #16331f;
+  --danger: #f87171;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-geist-sans);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+/* respect iOS safe areas for the installed PWA */
+.safe-bottom {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem);
+}
+.nav-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+button {
+  cursor: pointer;
+}
