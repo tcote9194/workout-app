@@ -3,6 +3,24 @@
 export type GymSlug = "home" | "kris";
 export type Profile = "tom" | "kris";
 
+export interface User {
+  slug: Profile;
+  name: string;
+  pin_hash: string | null;
+  created_at: string;
+}
+
+// Per-exercise UI state for the current user, keyed by exercise name.
+export interface ExerciseState {
+  rating: number; // 1 | -1 | 0
+  weight: number | null; // logged for THIS workout
+  reps: number | null; // logged for THIS workout
+  lastWeight: number | null; // most recent weight for this exercise (any workout)
+  lastReps: number | null;
+}
+
+export type ExerciseStateMap = Record<string, ExerciseState>;
+
 export interface EquipmentItem {
   name: string;
   available: boolean;

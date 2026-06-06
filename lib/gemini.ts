@@ -27,7 +27,7 @@ export async function generateWorkout(
       systemInstruction: SYSTEM_PROMPT,
       responseMimeType: "application/json",
       responseJsonSchema: RESPONSE_SCHEMA,
-      temperature: 0.9, // creative variety, as Mike values
+      temperature: 0.9, // creative variety week to week
     },
   });
 

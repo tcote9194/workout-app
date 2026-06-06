@@ -7,6 +7,7 @@ const tabs = [
   { href: "/", label: "Today", icon: "🏋️" },
   { href: "/generate", label: "Generate", icon: "✨" },
   { href: "/history", label: "History", icon: "📈" },
+  { href: "/exercises", label: "Likes", icon: "👍" },
   { href: "/equipment", label: "Gyms", icon: "🧰" },
 ];
 

@@ -8,7 +8,7 @@ Three free accounts: **Supabase** (database), **Gemini** (workout generation), *
 
 1. Go to <https://supabase.com> → **Start your project** → sign in with GitHub/Google.
 2. **New project**. Name it `workout-coach`, set a database password (save it somewhere), pick the closest region. Wait ~2 min for it to provision.
-3. Left sidebar → **SQL Editor** → **New query**. Open `supabase/schema.sql` from this repo, copy the whole thing, paste, click **Run**. You should see "Success". This creates the tables and seeds your two gyms.
+3. Left sidebar → **SQL Editor** → **New query**. Open `supabase/schema.sql` from this repo, copy the whole thing, paste, click **Run**. You should see "Success". This creates the tables and seeds your two gyms. Then run each file in `supabase/migrations/` the same way, in order (e.g. `002_auth_and_prefs.sql` adds users/login, per-exercise likes, and weight tracking).
 4. Left sidebar → **Project Settings** (gear) → **API keys** (or **Data API**). Copy two things:
    - **Project URL** → goes in `SUPABASE_URL`
    - **service_role** secret key → goes in `SUPABASE_SERVICE_ROLE_KEY`
@@ -43,6 +43,8 @@ Three free accounts: **Supabase** (database), **Gemini** (workout generation), *
 ---
 
 ### Notes
-- **Profile switch** (top-right): toggle **Tom / Kris** so likes/dislikes and logs are tracked per person. It's remembered on each device.
+- **Login**: each person picks their name and sets a 4-digit PIN on first sign-in (Tom / Kris). After that it stays signed in on that device; **Sign out** (top-right) to switch people. Likes/dislikes and logged weights are tracked per person.
+- **Per-exercise likes**: 👍/👎 each exercise inside a workout. Liked ones get favored and disliked ones avoided in future generations; see them all under the **Likes** tab.
+- **Weights**: log weight × reps per exercise; it shows your last weight as a reference next time.
 - **Editing equipment**: the **Gyms** tab. Generation only ever uses gear marked available.
-- **Costs**: $0. Supabase free tier, Gemini free tier, Vercel hobby tier all cover personal use.
+- **Costs**: $0. Supabase free tier, Gemini free tier, Railway/Vercel free tier all cover personal use.

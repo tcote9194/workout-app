@@ -4,16 +4,52 @@ import { revalidatePath } from "next/cache";
 import {
   saveWorkout,
   setWorkoutStatus,
-  saveFeedback,
   updateGymEquipment,
-  logSets,
+  setExerciseFeedback,
+  logExercise,
+  getUser,
+  setUserPin,
 } from "@/lib/data";
-import type {
-  EquipmentItem,
-  GymSlug,
-  Profile,
-  WorkoutPlan,
-} from "@/lib/types";
+import {
+  getCurrentUser,
+  setSessionCookie,
+  clearSessionCookie,
+  hashPin,
+  verifyPin,
+} from "@/lib/auth";
+import type { EquipmentItem, GymSlug, Profile, WorkoutPlan } from "@/lib/types";
+
+// ---- Auth ----
+
+export async function loginAction(
+  slug: Profile,
+  pin: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!/^\d{4}$/.test(pin)) {
+    return { ok: false, error: "PIN must be 4 digits" };
+  }
+  const user = await getUser(slug);
+  if (!user) return { ok: false, error: "Unknown user" };
+
+  if (!user.pin_hash) {
+    // first login sets the PIN
+    await setUserPin(slug, hashPin(slug, pin));
+    await setSessionCookie(slug);
+    return { ok: true };
+  }
+  if (!verifyPin(slug, pin, user.pin_hash)) {
+    return { ok: false, error: "Wrong PIN" };
+  }
+  await setSessionCookie(slug);
+  return { ok: true };
+}
+
+export async function logoutAction(): Promise<void> {
+  await clearSessionCookie();
+  revalidatePath("/");
+}
+
+// ---- Workouts ----
 
 export async function saveGeneratedWorkout(input: {
   gymId: string | null;
@@ -30,17 +66,6 @@ export async function saveGeneratedWorkout(input: {
   return wk.id;
 }
 
-export async function rateWorkout(
-  workoutId: string,
-  profile: Profile,
-  rating: number,
-  notes?: string,
-) {
-  await saveFeedback({ workoutId, profile, rating, notes });
-  revalidatePath("/history");
-  revalidatePath(`/workout/${workoutId}`);
-}
-
 export async function markStatus(
   workoutId: string,
   status: "planned" | "done" | "skipped",
@@ -51,26 +76,32 @@ export async function markStatus(
   revalidatePath(`/workout/${workoutId}`);
 }
 
-export async function saveEquipment(
-  slug: GymSlug,
-  equipment: EquipmentItem[],
-) {
-  await updateGymEquipment(slug, equipment);
-  revalidatePath("/equipment");
+// ---- Per-exercise feedback + weight log (scoped to logged-in user) ----
+
+export async function rateExercise(exerciseName: string, rating: number) {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Not signed in");
+  await setExerciseFeedback(user.slug, exerciseName, rating);
+  revalidatePath("/");
+  revalidatePath("/exercises");
 }
 
-export async function saveLogs(
+export async function logExerciseAction(
   workoutId: string,
-  profile: Profile,
-  entries: Array<{
-    block_index: number | null;
-    exercise_name: string;
-    set_index: number | null;
-    weight: number | null;
-    reps: number | null;
-    done: boolean;
-  }>,
+  exerciseName: string,
+  weight: number | null,
+  reps: number | null,
 ) {
-  await logSets(workoutId, profile, entries);
+  const user = await getCurrentUser();
+  if (!user) throw new Error("Not signed in");
+  await logExercise(workoutId, user.slug, exerciseName, weight, reps);
   revalidatePath(`/workout/${workoutId}`);
+  revalidatePath("/");
+}
+
+// ---- Equipment ----
+
+export async function saveEquipment(slug: GymSlug, equipment: EquipmentItem[]) {
+  await updateGymEquipment(slug, equipment);
+  revalidatePath("/equipment");
 }

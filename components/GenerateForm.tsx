@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useProfile } from "./ProfileProvider";
 import { WorkoutView } from "./WorkoutView";
 import { saveGeneratedWorkout } from "@/app/actions";
 import type { Gym, GymSlug, GenerateResponse } from "@/lib/types";
@@ -27,7 +26,6 @@ type Preview = GenerateResponse & { gymId: string; weekday: number };
 
 export function GenerateForm({ gyms }: { gyms: Gym[] }) {
   const router = useRouter();
-  const { profile } = useProfile();
   const [pending, start] = useTransition();
 
   const [gymSlug, setGymSlug] = useState(gyms[0]?.slug ?? "home");
@@ -66,7 +64,6 @@ export function GenerateForm({ gyms }: { gyms: Gym[] }) {
           partnerPresent,
           sessionLength,
           constraints: constraints || undefined,
-          profile,
         }),
       });
       const data = await res.json();

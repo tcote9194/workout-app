@@ -3,11 +3,11 @@ import "server-only";
 import { supabaseAdmin } from "./supabase/server";
 import type {
   EquipmentItem,
-  Feedback,
+  ExerciseStateMap,
   Gym,
   GymSlug,
-  LogEntry,
   Profile,
+  User,
   Workout,
   WorkoutPlan,
 } from "./types";
@@ -102,116 +102,200 @@ export async function setWorkoutStatus(
   if (error) throw error;
 }
 
-export async function saveFeedback(input: {
-  workoutId: string;
-  profile: Profile;
-  rating: number;
-  notes?: string;
-}): Promise<void> {
-  const sb = supabaseAdmin();
-  // one feedback row per (workout, profile): delete old then insert
-  await sb
-    .from("feedback")
-    .delete()
-    .eq("workout_id", input.workoutId)
-    .eq("profile", input.profile);
-  const { error } = await sb.from("feedback").insert({
-    workout_id: input.workoutId,
-    profile: input.profile,
-    rating: input.rating,
-    notes: input.notes ?? null,
-  });
-  if (error) throw error;
-}
+// ---- Users / auth ----
 
-export async function getFeedbackForWorkout(
-  workoutId: string,
-): Promise<Feedback[]> {
+export async function getUser(slug: Profile): Promise<User | null> {
   const sb = supabaseAdmin();
   const { data, error } = await sb
-    .from("feedback")
+    .from("users")
     .select("*")
-    .eq("workout_id", workoutId);
+    .eq("slug", slug)
+    .maybeSingle();
   if (error) throw error;
-  return (data ?? []) as unknown as Feedback[];
+  return (data as unknown as User) ?? null;
 }
 
-// Pull liked / disliked exercise names from recent rated workouts to bias the
-// next generation. Liked = exercises from up-voted workouts; disliked = down.
-export async function getTasteSignals(profile: Profile): Promise<{
+export async function getUsers(): Promise<User[]> {
+  const sb = supabaseAdmin();
+  const { data, error } = await sb.from("users").select("*").order("slug");
+  if (error) throw error;
+  return (data ?? []) as unknown as User[];
+}
+
+export async function setUserPin(slug: Profile, pinHash: string): Promise<void> {
+  const sb = supabaseAdmin();
+  const { error } = await sb
+    .from("users")
+    .update({ pin_hash: pinHash })
+    .eq("slug", slug);
+  if (error) throw error;
+}
+
+// ---- Per-exercise feedback (the growing like/dislike log) ----
+
+const norm = (s: string) => s.trim().toLowerCase();
+
+// rating: 1 like, -1 dislike, 0 clears.
+export async function setExerciseFeedback(
+  userSlug: Profile,
+  exerciseName: string,
+  rating: number,
+): Promise<void> {
+  const sb = supabaseAdmin();
+  // delete any existing row for this (user, exercise), then insert if non-zero
+  const { data: existing } = await sb
+    .from("exercise_feedback")
+    .select("id, exercise_name")
+    .eq("user_slug", userSlug);
+  const match = (existing ?? []).find(
+    (r: { exercise_name: string }) => norm(r.exercise_name) === norm(exerciseName),
+  ) as { id: string } | undefined;
+  if (match) {
+    await sb.from("exercise_feedback").delete().eq("id", match.id);
+  }
+  if (rating !== 0) {
+    const { error } = await sb.from("exercise_feedback").insert({
+      user_slug: userSlug,
+      exercise_name: exerciseName,
+      rating,
+    });
+    if (error) throw error;
+  }
+}
+
+// liked/disliked exercise names for a user, to bias generation.
+export async function getTasteSignals(userSlug: Profile): Promise<{
   liked: string[];
   disliked: string[];
 }> {
   const sb = supabaseAdmin();
   const { data, error } = await sb
-    .from("feedback")
-    .select("rating, workouts(plan)")
-    .eq("profile", profile)
-    .order("created_at", { ascending: false })
-    .limit(12);
+    .from("exercise_feedback")
+    .select("exercise_name, rating")
+    .eq("user_slug", userSlug)
+    .order("updated_at", { ascending: false });
   if (error) throw error;
-
-  const liked = new Set<string>();
-  const disliked = new Set<string>();
-  for (const row of (data ?? []) as unknown[]) {
-    const r = row as {
-      rating: number;
-      // the join may come back as an object or a single-element array
-      workouts: { plan: WorkoutPlan } | { plan: WorkoutPlan }[] | null;
-    };
-    const joined = Array.isArray(r.workouts) ? r.workouts[0] : r.workouts;
-    const plan = joined?.plan;
-    if (!plan) continue;
-    const names = plan.blocks.flatMap((b) => b.exercises.map((e) => e.name));
-    for (const n of names) {
-      if (r.rating > 0) liked.add(n);
-      else if (r.rating < 0) disliked.add(n);
-    }
-  }
-  // a disliked exercise overrides a liked one
-  for (const d of disliked) liked.delete(d);
+  const rows = (data ?? []) as Array<{ exercise_name: string; rating: number }>;
   return {
-    liked: [...liked].slice(0, 12),
-    disliked: [...disliked].slice(0, 12),
+    liked: rows.filter((r) => r.rating > 0).map((r) => r.exercise_name).slice(0, 20),
+    disliked: rows
+      .filter((r) => r.rating < 0)
+      .map((r) => r.exercise_name)
+      .slice(0, 20),
   };
 }
 
-export async function logSets(
+// ---- Weight / reps logging (per user, per exercise) ----
+
+export async function logExercise(
   workoutId: string,
-  profile: Profile,
-  entries: Array<{
-    block_index: number | null;
-    exercise_name: string;
-    set_index: number | null;
-    weight: number | null;
-    reps: number | null;
-    done: boolean;
-  }>,
+  userSlug: Profile,
+  exerciseName: string,
+  weight: number | null,
+  reps: number | null,
 ): Promise<void> {
   const sb = supabaseAdmin();
-  // simplest reliable approach: clear this profile's logs for the workout, reinsert
-  await sb
+  // one row per (workout, user, exercise): clear then insert
+  const { data: existing } = await sb
     .from("logs")
-    .delete()
+    .select("id")
     .eq("workout_id", workoutId)
-    .eq("profile", profile);
-  if (entries.length === 0) return;
-  const { error } = await sb.from("logs").insert(
-    entries.map((e) => ({ ...e, workout_id: workoutId, profile })),
-  );
+    .eq("profile", userSlug)
+    .eq("exercise_name", exerciseName);
+  for (const r of (existing ?? []) as Array<{ id: string }>) {
+    await sb.from("logs").delete().eq("id", r.id);
+  }
+  if (weight == null && reps == null) return;
+  const { error } = await sb.from("logs").insert({
+    workout_id: workoutId,
+    profile: userSlug,
+    exercise_name: exerciseName,
+    weight,
+    reps,
+    done: true,
+  });
   if (error) throw error;
 }
 
-export async function getLogs(
+// Build the per-exercise UI state map for a workout: this user's rating,
+// this-workout log, and the last weight used for each exercise anywhere.
+export async function getWorkoutExerciseState(
   workoutId: string,
-  profile: Profile,
-): Promise<LogEntry[]> {
+  userSlug: Profile,
+  plan: WorkoutPlan,
+): Promise<ExerciseStateMap> {
+  const sb = supabaseAdmin();
+  const names = plan.blocks.flatMap((b) => b.exercises.map((e) => e.name));
+  const unique = [...new Set(names)];
+  const map: ExerciseStateMap = {};
+  for (const n of unique) {
+    map[n] = {
+      rating: 0,
+      weight: null,
+      reps: null,
+      lastWeight: null,
+      lastReps: null,
+    };
+  }
+
+  // ratings
+  const { data: fb } = await sb
+    .from("exercise_feedback")
+    .select("exercise_name, rating")
+    .eq("user_slug", userSlug);
+  for (const r of (fb ?? []) as Array<{ exercise_name: string; rating: number }>) {
+    const hit = unique.find((n) => norm(n) === norm(r.exercise_name));
+    if (hit) map[hit].rating = r.rating;
+  }
+
+  // this-workout logs
+  const { data: logs } = await sb
+    .from("logs")
+    .select("exercise_name, weight, reps")
+    .eq("workout_id", workoutId)
+    .eq("profile", userSlug);
+  for (const l of (logs ?? []) as Array<{
+    exercise_name: string;
+    weight: number | null;
+    reps: number | null;
+  }>) {
+    if (map[l.exercise_name]) {
+      map[l.exercise_name].weight = l.weight;
+      map[l.exercise_name].reps = l.reps;
+    }
+  }
+
+  // last weight per exercise (across all workouts, this user)
+  for (const n of unique) {
+    const { data: prev } = await sb
+      .from("logs")
+      .select("weight, reps, created_at")
+      .eq("profile", userSlug)
+      .eq("exercise_name", n)
+      .not("weight", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    const row = (prev ?? [])[0] as
+      | { weight: number | null; reps: number | null }
+      | undefined;
+    if (row) {
+      map[n].lastWeight = row.weight;
+      map[n].lastReps = row.reps;
+    }
+  }
+
+  return map;
+}
+
+// Theme of the most recent workout, to contrast against in new generations.
+export async function getLatestWorkoutTheme(): Promise<string | null> {
   const sb = supabaseAdmin();
   const { data, error } = await sb
-    .from("logs")
-    .select("*")
-    .eq("workout_id", workoutId)
-    .eq("profile", profile);
+    .from("workouts")
+    .select("theme")
+    .order("created_at", { ascending: false })
+    .limit(1);
   if (error) throw error;
-  return (data ?? []) as unknown as LogEntry[];
+  const row = (data ?? [])[0] as { theme: string | null } | undefined;
+  return row?.theme ?? null;
 }

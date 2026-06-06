@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { getWorkout } from "@/lib/data";
+import { notFound, redirect } from "next/navigation";
+import { getWorkout, getWorkoutExerciseState } from "@/lib/data";
+import { getCurrentUser } from "@/lib/auth";
 import { WorkoutView } from "@/components/WorkoutView";
 import { WorkoutControls } from "@/components/WorkoutControls";
 
@@ -11,9 +12,14 @@ export default async function WorkoutPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
   const { id } = await params;
   const workout = await getWorkout(id).catch(() => null);
   if (!workout) notFound();
+
+  const state = await getWorkoutExerciseState(workout.id, user.slug, workout.plan);
 
   return (
     <div className="space-y-4">
@@ -29,7 +35,13 @@ export default async function WorkoutPage({
 
       <WorkoutControls workoutId={workout.id} initialStatus={workout.status} />
 
-      <WorkoutView plan={workout.plan} rationale={workout.rationale} />
+      <WorkoutView
+        plan={workout.plan}
+        rationale={workout.rationale}
+        workoutId={workout.id}
+        state={state}
+        interactive
+      />
     </div>
   );
 }

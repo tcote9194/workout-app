@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document captures all training context, programming philosophy, equipment, and historical workouts from Tom's training history (with trainer Mike, referred to as "MB") to power an AI-assisted workout programming app.
+This document captures all training context, programming philosophy, equipment, and historical workouts from Tom's training history to power an AI-assisted workout programming app. The in-app coach persona is named **Spartan**.
 
 ---
 
@@ -168,7 +168,7 @@ This document captures all training context, programming philosophy, equipment, 
 
 ---
 
-## Sample Workouts (from Mike's Program)
+## Sample Workouts (from the historical program)
 
 ### Day 1 — Home Style (Progressive 4-Week)
 **Warm-up (1x):**
@@ -207,7 +207,7 @@ Treadmill (1 min uphill + 1 min jog x 3), SB deadbug (15 ea), Adductor kickstand
 
 ---
 
-### Ad-Hoc Workouts (from Mike, various sessions)
+### Ad-Hoc Workouts (various historical sessions)
 
 **Total Body A (home-style):**
 Dynamic warm-up
@@ -319,7 +319,7 @@ Finisher
 
 ---
 
-## Key Exercises to Preserve from Mike's Program
+## Key Exercises to Preserve from the historical program
 These appear frequently and should be treated as "anchor" movements the app can always draw from:
 - KB swing
 - DB RDL / SL RDL + row

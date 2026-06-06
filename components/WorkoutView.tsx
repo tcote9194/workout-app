@@ -1,38 +1,18 @@
-import { demoLink } from "@/lib/prompt";
-import type { PlanExercise, WorkoutPlan } from "@/lib/types";
-
-function ExerciseRow({ ex }: { ex: PlanExercise }) {
-  return (
-    <li className="flex items-start justify-between gap-3 py-1.5">
-      <div className="min-w-0">
-        <a
-          href={demoLink(ex.name, ex.demo_query)}
-          target="_blank"
-          rel="noreferrer"
-          className="font-medium underline decoration-border decoration-dotted underline-offset-4"
-        >
-          {ex.name}
-        </a>
-        {ex.station ? (
-          <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted">
-            {ex.station}
-          </span>
-        ) : null}
-        {ex.progression ? (
-          <div className="text-xs text-muted">{ex.progression}</div>
-        ) : null}
-      </div>
-      <span className="shrink-0 text-sm text-accent">{ex.reps}</span>
-    </li>
-  );
-}
+import { ExerciseRow } from "./ExerciseRow";
+import type { ExerciseStateMap, WorkoutPlan } from "@/lib/types";
 
 export function WorkoutView({
   plan,
   rationale,
+  workoutId,
+  state,
+  interactive = false,
 }: {
   plan: WorkoutPlan;
   rationale?: string | null;
+  workoutId?: string;
+  state?: ExerciseStateMap;
+  interactive?: boolean;
 }) {
   return (
     <div className="space-y-4">
@@ -51,7 +31,7 @@ export function WorkoutView({
         </div>
         <ul className="divide-y divide-border/60">
           {plan.warmup.exercises.map((ex, i) => (
-            <ExerciseRow key={i} ex={ex} />
+            <ExerciseRow key={i} ex={ex} interactive={false} />
           ))}
         </ul>
       </section>
@@ -74,7 +54,13 @@ export function WorkoutView({
           ) : null}
           <ul className="divide-y divide-border/60">
             {block.exercises.map((ex, i) => (
-              <ExerciseRow key={i} ex={ex} />
+              <ExerciseRow
+                key={i}
+                ex={ex}
+                workoutId={workoutId}
+                state={state?.[ex.name]}
+                interactive={interactive}
+              />
             ))}
           </ul>
         </section>
